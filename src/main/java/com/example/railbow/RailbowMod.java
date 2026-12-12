@@ -171,4 +171,18 @@ public class RailbowMod implements ModInitializer {
         PlayerInventory inv = sp.getInventory();
         if (!inv.getStack(slot).isEmpty()) return;
         for (int j = 9; j < 36; j++) {
-            ItemStack s = inv.getStack
+                        ItemStack s = inv.getStack(j);
+            if (s.isOf(item)) {
+                inv.setStack(slot, s.copy());
+                inv.setStack(j, ItemStack.EMPTY);
+                break;
+            }
+        }
+        sync(sp);
+    }
+
+    private static void sync(ServerPlayerEntity sp) {
+        sp.getInventory().markDirty();
+        sp.playerScreenHandler.sendContentUpdates();
+    }
+}
