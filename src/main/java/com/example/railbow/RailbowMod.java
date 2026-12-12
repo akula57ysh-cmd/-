@@ -64,15 +64,15 @@ public class RailbowMod implements ModInitializer {
         select(sp, railSlot);
 
         // 2. ставим рельс, выделение на вагонетку
-        later(8, () -> {
+        later(2, () -> {
             world.setBlockState(pos, Blocks.RAIL.getDefaultState());
             if (!creative) take(sp, railSlot);
             select(sp, cartSlot);
         });
 
-        // 3. появляется вагонетка
+        // 3. появляется вагонетка, открывается инвентарь
         TntMinecartEntity[] holder = new TntMinecartEntity[1];
-        later(16, () -> {
+        later(4, () -> {
             TntMinecartEntity cart = EntityType.TNT_MINECART.create(world, SpawnReason.TRIGGERED);
             if (cart != null) {
                 cart.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY() + 0.0625, pos.getZ() + 0.5, 0f, 0f);
@@ -80,29 +80,27 @@ public class RailbowMod implements ModInitializer {
                 holder[0] = cart;
             }
             if (!creative) take(sp, cartSlot);
+            ServerPlayNetworking.send(sp, new InvPayload(1));
         });
 
-        // 4. открывается инвентарь
-        later(24, () -> ServerPlayNetworking.send(sp, new InvPayload(1)));
-
-        // 5. взрыв
-        later(28, () -> {
+        // 4. взрыв
+        later(6, () -> {
             if (holder[0] != null) holder[0].discard();
             world.createExplosion(null,
                     pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                     4.0f, World.ExplosionSourceType.TNT);
         });
 
-        // 6. подкладываем из инвентаря в хотбар
-        later(34, () -> {
+        // 5. подкладываем из инвентаря в хотбар
+        later(7, () -> {
             if (!creative) {
                 refill(sp, railSlot, Items.RAIL);
                 refill(sp, cartSlot, Items.TNT_MINECART);
             }
         });
 
-        // 7. закрываем инвентарь, возвращаем лук
-        later(46, () -> {
+        // 6. закрываем инвентарь, возвращаем лук
+        later(10, () -> {
             ServerPlayNetworking.send(sp, new InvPayload(0));
             select(sp, bowSlot);
             BUSY.remove(sp.getUuid());
