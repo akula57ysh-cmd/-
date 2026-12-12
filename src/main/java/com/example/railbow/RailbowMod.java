@@ -121,7 +121,7 @@ public class RailbowMod implements ModInitializer {
         int dx = (int) Math.round(to.x / hl);
         int dz = (int) Math.round(to.z / hl);
         BlockPos base = sp.getBlockPos().add(dx, 0, dz);
-        BlockPos[] spots = { base, base.up() };
+                BlockPos[] spots = { base };
         boolean creative = sp.isCreative();
         PlayerInventory inv = sp.getInventory();
 
