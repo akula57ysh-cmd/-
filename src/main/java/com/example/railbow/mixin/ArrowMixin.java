@@ -1,16 +1,14 @@
 package com.example.railbow.mixin;
 
 import net.minecraft.block.Blocks;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
-import net.minecraft.entity.vehicle.TntMinecartEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
@@ -57,19 +55,22 @@ public abstract class ArrowMixin {
         if (!creative) {
             use(inv, railSlot, Items.RAIL);
             use(inv, cartSlot, Items.TNT_MINECART);
+            inv.markDirty();
+            if (player instanceof ServerPlayerEntity sp) {
+                sp.playerScreenHandler.sendContentUpdates();
+                sp.currentScreenHandler.sendContentUpdates();
+            }
         }
 
         world.setBlockState(pos, Blocks.RAIL.getDefaultState());
-        TntMinecartEntity cart = EntityType.TNT_MINECART.create(world, SpawnReason.TRIGGERED);
-        if (cart != null) {
-            cart.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY() + 0.0625, pos.getZ() + 0.5, 0f, 0f);
-            world.spawnEntity(cart);
-            cart.onActivatorRail(pos.getX(), pos.getY(), pos.getZ(), true);
-        }
+        // мгновенный взрыв как у вагонетки с TNT
+        world.createExplosion(null,
+                pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                4.0f, World.ExplosionSourceType.TNT);
         self.discard();
     }
 
-    // ищем только в хотбаре (слоты 0-8)
+    // только хотбар (слоты 0-8)
     private static int findInHotbar(PlayerInventory inv, Item item) {
         for (int i = 0; i < 9; i++) {
             if (inv.getStack(i).isOf(item)) return i;
@@ -77,7 +78,7 @@ public abstract class ArrowMixin {
         return -1;
     }
 
-    // тратим 1 предмет; если слот опустел, достаём такой же из основного инвентаря (слоты 9-35)
+    // тратим 1 из хотбара; если слот опустел, берём такой же из основного инвентаря (9-35)
     private static void use(PlayerInventory inv, int slot, Item item) {
         inv.getStack(slot).decrement(1);
         if (inv.getStack(slot).isEmpty()) {
@@ -90,6 +91,5 @@ public abstract class ArrowMixin {
                 }
             }
         }
-        inv.markDirty();
     }
-}
+    }
