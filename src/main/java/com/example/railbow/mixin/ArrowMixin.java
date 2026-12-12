@@ -45,7 +45,8 @@ public abstract class ArrowMixin {
         BlockPos pos = hit.getBlockPos().offset(hit.getSide());
         if (!world.getBlockState(pos).isAir()) return;
         if (!Blocks.RAIL.getDefaultState().canPlaceAt(world, pos)) return;
-
+        double reach = player.isCreative() ? 4.5 : 4.5;
+        if (player.getEyePos().distanceTo(Vec3d.ofCenter(pos)) > reach) return;
         PlayerInventory inv = player.getInventory();
         boolean creative = player.isCreative();
         int railSlot = findInHotbar(inv, Items.RAIL);
