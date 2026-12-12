@@ -5,9 +5,14 @@
   "name": "Rail Bow",
   "description": "Arrow places a rail and a TNT minecart.",
   "environment": "*",
+  "entrypoints": {
+    "main": ["com.example.railbow.RailbowMod"],
+    "client": ["com.example.railbow.RailbowClient"]
+  },
   "mixins": ["railbow.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16.9",
+    "fabric-api": "*",
     "minecraft": "~1.21.4",
     "java": ">=21"
   }
