@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "railbow",
+  "version": "1.0.0",
+  "name": "Rail Bow",
+  "description": "Arrow places a rail and a TNT minecart.",
+  "environment": "*",
+  "mixins": ["railbow.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "minecraft": "~1.21.4",
+    "java": ">=21"
+  }
+}
