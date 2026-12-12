@@ -4,17 +4,20 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.entity.vehicle.TntMinecartEntity;
+import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.s2c.play.UpdateSelectedSlotS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 import java.util.ArrayList;
@@ -63,10 +66,11 @@ public class RailbowMod implements ModInitializer {
         // 1. выделение на рельсы
         select(sp, railSlot);
 
-        // 2. ставим рельс, выделение на вагонетку
+        // 2. ставим рельс, защитный блок, выделение на вагонетку
         later(2, () -> {
             world.setBlockState(pos, Blocks.RAIL.getDefaultState());
             if (!creative) take(sp, railSlot);
+            shield(sp, world, pos);
             select(sp, cartSlot);
         });
 
@@ -107,6 +111,49 @@ public class RailbowMod implements ModInitializer {
         });
     }
 
+    // защитная стенка между игроком и взрывом
+    private static void shield(ServerPlayerEntity sp, World world, BlockPos pos) {
+        Vec3d to = Vec3d.ofCenter(pos).subtract(sp.getPos());
+        if (to.length() < 2.0) return;
+        double hl = Math.sqrt(to.x * to.x + to.z * to.z);
+        if (hl < 0.5) return;
+
+        int dx = (int) Math.round(to.x / hl);
+        int dz = (int) Math.round(to.z / hl);
+        BlockPos base = sp.getBlockPos().add(dx, 0, dz);
+        BlockPos[] spots = { base, base.up() };
+        boolean creative = sp.isCreative();
+        PlayerInventory inv = sp.getInventory();
+
+        for (BlockPos p : spots) {
+            if (p.equals(pos) || !world.getBlockState(p).isAir()) continue;
+            int slot = findBlockSlot(inv);
+            if (slot < 0) return;
+            ItemStack stack = inv.getStack(slot);
+            Item item = stack.getItem();
+            Block block = ((BlockItem) item).getBlock();
+            world.setBlockState(p, block.getDefaultState());
+            if (!creative) {
+                stack.decrement(1);
+                refill(sp, slot, item);
+                sync(sp);
+            }
+        }
+    }
+
+    // любой блок из хотбара (кроме рельс и динамита)
+    private static int findBlockSlot(PlayerInventory inv) {
+        for (int i = 0; i < 9; i++) {
+            ItemStack s = inv.getStack(i);
+            if (s.isEmpty()) continue;
+            Item it = s.getItem();
+            if (!(it instanceof BlockItem)) continue;
+            if (it == Items.RAIL || it == Items.TNT) continue;
+            return i;
+        }
+        return -1;
+    }
+
     private static void select(ServerPlayerEntity sp, int slot) {
         if (slot < 0) return;
         sp.getInventory().selectedSlot = slot;
@@ -124,18 +171,4 @@ public class RailbowMod implements ModInitializer {
         PlayerInventory inv = sp.getInventory();
         if (!inv.getStack(slot).isEmpty()) return;
         for (int j = 9; j < 36; j++) {
-            ItemStack s = inv.getStack(j);
-            if (s.isOf(item)) {
-                inv.setStack(slot, s.copy());
-                inv.setStack(j, ItemStack.EMPTY);
-                break;
-            }
-        }
-        sync(sp);
-    }
-
-    private static void sync(ServerPlayerEntity sp) {
-        sp.getInventory().markDirty();
-        sp.playerScreenHandler.sendContentUpdates();
-    }
-}
+            ItemStack s = inv.getStack
