@@ -4,13 +4,18 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.entity.vehicle.TntMinecartEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,32 +25,71 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(PersistentProjectileEntity.class)
 public abstract class ArrowMixin {
 
-    // true = вагонетка с TNT сразу в инвентарь
-    // false = рельс + вагонетка на месте попадания
-    private static final boolean GIVE_TO_PLAYER = false;
-
-    @Inject(method = "onBlockHit", at = @At("TAIL"))
-    private void railbow$onHit(BlockHitResult hit, CallbackInfo ci) {
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void railbow$tick(CallbackInfo ci) {
         PersistentProjectileEntity self = (PersistentProjectileEntity) (Object) this;
         World world = self.getWorld();
         if (world.isClient || !(self instanceof ArrowEntity)) return;
         if (!(self.getOwner() instanceof PlayerEntity player)) return;
 
-        if (GIVE_TO_PLAYER) {
-            player.getInventory().offerOrDrop(new ItemStack(Items.TNT_MINECART));
-            self.discard();
-            return;
-        }
+        Vec3d vel = self.getVelocity();
+        if (vel.length() < 0.3) return;
+
+        Vec3d start = self.getPos();
+        Vec3d end = start.add(vel.multiply(2.0));
+        BlockHitResult hit = world.raycast(new RaycastContext(
+                start, end,
+                RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE,
+                self));
+        if (hit.getType() != HitResult.Type.BLOCK) return;
 
         BlockPos pos = hit.getBlockPos().offset(hit.getSide());
         if (!world.getBlockState(pos).isAir()) return;
         if (!Blocks.RAIL.getDefaultState().canPlaceAt(world, pos)) return;
 
+        PlayerInventory inv = player.getInventory();
+        boolean creative = player.isCreative();
+        int railSlot = findInHotbar(inv, Items.RAIL);
+        int cartSlot = findInHotbar(inv, Items.TNT_MINECART);
+        if (!creative && (railSlot < 0 || cartSlot < 0)) return;
+
+        if (!creative) {
+            use(inv, railSlot, Items.RAIL);
+            use(inv, cartSlot, Items.TNT_MINECART);
+        }
+
         world.setBlockState(pos, Blocks.RAIL.getDefaultState());
         TntMinecartEntity cart = EntityType.TNT_MINECART.create(world, SpawnReason.TRIGGERED);
-        if (cart == null) return;
-        cart.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY() + 0.0625, pos.getZ() + 0.5, 0f, 0f);
-        world.spawnEntity(cart);
+        if (cart != null) {
+            cart.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY() + 0.0625, pos.getZ() + 0.5, 0f, 0f);
+            world.spawnEntity(cart);
+            cart.onActivatorRail(pos.getX(), pos.getY(), pos.getZ(), true);
+        }
         self.discard();
+    }
+
+    // ищем только в хотбаре (слоты 0-8)
+    private static int findInHotbar(PlayerInventory inv, Item item) {
+        for (int i = 0; i < 9; i++) {
+            if (inv.getStack(i).isOf(item)) return i;
+        }
+        return -1;
+    }
+
+    // тратим 1 предмет; если слот опустел, достаём такой же из основного инвентаря (слоты 9-35)
+    private static void use(PlayerInventory inv, int slot, Item item) {
+        inv.getStack(slot).decrement(1);
+        if (inv.getStack(slot).isEmpty()) {
+            for (int j = 9; j < 36; j++) {
+                ItemStack s = inv.getStack(j);
+                if (s.isOf(item)) {
+                    inv.setStack(slot, s.copy());
+                    inv.setStack(j, ItemStack.EMPTY);
+                    break;
+                }
+            }
+        }
+        inv.markDirty();
     }
 }
